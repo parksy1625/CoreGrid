@@ -1,0 +1,38 @@
+name: CoreGrid v5 spot research
+on:
+  push:
+    branches: [coregrid-v5-research]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy pandas requests tabulate
+      - run: python -m py_compile backtests/crypto_v5_spot.py
+      - run: |
+          PYTHONPATH=backtests python - <<'PY'
+          import pandas as pd
+          from crypto_v5_spot import simulate
+          o=pd.DataFrame({'BTC':[100.,100.,110.,120.]})
+          z=o*0
+          assert simulate(o,z)['return_pct']==0
+          r=simulate(o,z+1,fee=0,slip=0)
+          assert abs(r['return_pct']-20)<1e-8, r
+          assert simulate(o,z+1)['return_pct']<20
+          print('Synthetic smoke tests passed')
+          PY
+      - run: python backtests/crypto_v5_spot.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coregrid-v5-results
+          path: v5_results.json
+          if-no-files-found: warn
+          retention-days: 30
